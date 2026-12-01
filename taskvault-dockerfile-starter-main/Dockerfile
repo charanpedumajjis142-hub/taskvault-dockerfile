@@ -1,18 +1,24 @@
-# This Dockerfile is intentionally flawed. It builds, but the container
-# fails on the first database request, the image is oversized, and it
-# copies files that must never enter an image. Repair it as part of the
-# assignment. Do not just patch one line; trace every problem.
 
-FROM node:latest
+FROM node:20-bookworm-slim
 
 WORKDIR /app
 
-COPY . .
+# Install OpenSSL required by Prisma
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends openssl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 
-# Ignore lifecycle scripts so the host-generated Prisma engine is not rebuilt
-# for Linux. This is intentionally wrong and causes the database request failure.
-RUN npm install --ignore-scripts
+# Install dependencies first
+COPY package*.json ./
+RUN npm ci
+
+# Generate Prisma Client inside the Docker image
+COPY prisma ./prisma
+RUN npx prisma generate
+
+# Copy the application source
+COPY . .
 
 EXPOSE 3000
 
-CMD npm start
+CMD ["npm", "start"]
